@@ -1,0 +1,130 @@
+-- FIELDOPS Supabase schema and Row Level Security (RLS)
+-- Run this in the Supabase SQL Editor after creating your project.
+
+-- =============================================================================
+-- 1. PROFILES / USERS (extends auth.users)
+-- =============================================================================
+-- Create public.users for app profile (id matches auth.users.id)
+create table if not exists public.users (
+  id uuid primary key references auth.users(id) on delete cascade,
+  name text,
+  email text not null,
+  role text not null default 'worker' check (role in ('admin', 'worker')),
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+-- Trigger: create profile on signup
+create or replace function public.handle_new_user()
+returns trigger as $$
+begin
+  insert into public.users (id, email, name, role)
+  values (
+    new.id,
+    new.email,
+    coalesce(new.raw_user_meta_data->>'name', new.email),
+    coalesce(new.raw_user_meta_data->>'role', 'worker')
+  );
+  return new;
+end;
+$$ language plpgsql security definer;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- RLS: users can read/update own row
+alter table public.users enable row level security;
+
+create policy "Users can read own profile"
+  on public.users for select
+  using (auth.uid() = id);
+
+create policy "Users can update own profile"
+  on public.users for update
+  using (auth.uid() = id);
+
+-- =============================================================================
+-- 2. JOBS
+-- =============================================================================
+create table if not exists public.jobs (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  description text,
+  latitude double precision,
+  longitude double precision,
+  status text not null default 'pending' check (status in ('pending', 'in_progress', 'completed')),
+  assigned_to uuid references public.users(id) on delete set null,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+alter table public.jobs enable row level security;
+
+-- Workers: only jobs assigned to them
+create policy "Workers see assigned jobs"
+  on public.jobs for select
+  using (assigned_to = auth.uid());
+
+-- Admins: full access (optional; add if you have admin role checks)
+-- create policy "Admins see all jobs"
+--   on public.jobs for all
+--   using (
+--     exists (select 1 from public.users where id = auth.uid() and role = 'admin')
+--   );
+
+-- Workers: can update only their assigned jobs (e.g. status)
+create policy "Workers update assigned jobs"
+  on public.jobs for update
+  using (assigned_to = auth.uid());
+
+-- =============================================================================
+-- 3. JOB PHOTOS
+-- =============================================================================
+create table if not exists public.job_photos (
+  id uuid primary key default gen_random_uuid(),
+  job_id uuid not null references public.jobs(id) on delete cascade,
+  image_url text not null,
+  type text not null default 'before' check (type in ('before', 'after')),
+  created_at timestamptz default now()
+);
+
+alter table public.job_photos enable row level security;
+
+-- Workers: only photos for jobs assigned to them
+create policy "Workers see photos of assigned jobs"
+  on public.job_photos for select
+  using (
+    exists (
+      select 1 from public.jobs
+      where jobs.id = job_photos.job_id and jobs.assigned_to = auth.uid()
+    )
+  );
+
+create policy "Workers insert photos for assigned jobs"
+  on public.job_photos for insert
+  with check (
+    exists (
+      select 1 from public.jobs
+      where jobs.id = job_photos.job_id and jobs.assigned_to = auth.uid()
+    )
+  );
+
+-- =============================================================================
+-- 4. STORAGE BUCKET (job_photos)
+-- =============================================================================
+-- Create bucket in Dashboard: Storage -> New bucket -> "job_photos"
+-- Then add policy (Storage policies in Dashboard or via SQL):
+
+-- insert policy: authenticated users can upload to job_photos/{job_id}/{type}/
+-- select policy: authenticated users can read from job_photos/
+
+-- Example policy (run in SQL or use Dashboard):
+-- insert into storage.buckets (id, name, public) values ('job_photos', 'job_photos', true);
+-- create policy "Authenticated upload job photos"
+--   on storage.objects for insert to authenticated
+--   with check (bucket_id = 'job_photos');
+-- create policy "Public read job photos"
+--   on storage.objects for select to public
+--   using (bucket_id = 'job_photos');

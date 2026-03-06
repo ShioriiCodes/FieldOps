@@ -1,0 +1,30 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../auth/providers/auth_providers.dart';
+import '../data/job_repository.dart';
+import '../models/job_model.dart';
+import '../models/job_photo_model.dart';
+
+final jobRepositoryProvider = Provider<JobRepository>((ref) => JobRepository());
+
+/// Jobs assigned to the current user. Refreshes when auth or invalidation changes.
+final assignedJobsProvider = FutureProvider<List<JobModel>>((ref) async {
+  final user = ref.watch(authStateProvider).valueOrNull;
+  if (user == null) return [];
+  final repo = ref.watch(jobRepositoryProvider);
+  return repo.getAssignedJobs(user.id);
+});
+
+/// Single job by id.
+final jobDetailProvider =
+    FutureProvider.family<JobModel?, String>((ref, jobId) async {
+  final repo = ref.watch(jobRepositoryProvider);
+  return repo.getJobById(jobId);
+});
+
+/// Job photos for a job. Use ref.invalidate(jobPhotosProvider(jobId)) after upload.
+final jobPhotosProvider =
+    FutureProvider.family<List<JobPhotoModel>, String>((ref, jobId) async {
+  final repo = ref.watch(jobRepositoryProvider);
+  return repo.getJobPhotos(jobId);
+});
