@@ -11,11 +11,13 @@ import '../../features/jobs/screens/job_list_screen.dart';
 import '../../features/jobs/screens/map_screen.dart';
 import '../../features/jobs/screens/upload_photo_screen.dart';
 import '../../features/profile/screens/profile_screen.dart';
+import '../../features/splash/splash_screen.dart';
 
 /// Route names for type-safe navigation.
 class AppRoutes {
   AppRoutes._();
 
+  static const String splash = '/splash';
   static const String login = '/login';
   static const String register = '/register';
   static const String dashboard = '/dashboard';
@@ -28,15 +30,14 @@ class AppRoutes {
 
 /// Provides [GoRouter] that reacts to auth state (redirect and initial location).
 final goRouterProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authStateProvider);
-  final isAuthenticated = authState.valueOrNull != null;
-  final initialLocation =
-      isAuthenticated ? AppRoutes.dashboard : AppRoutes.login;
   return GoRouter(
-    initialLocation: initialLocation,
+    initialLocation: AppRoutes.splash,
     redirect: (BuildContext context, GoRouterState state) {
-      final isAuth = ref.read(authStateProvider).valueOrNull != null;
-      final onAuthRoute = state.matchedLocation == AppRoutes.login ||
+      final onSplash = state.matchedLocation == AppRoutes.splash;
+      if (onSplash) return null;
+      final isAuth = ref.read(currentAuthUserProvider) != null;
+      final onAuthRoute =
+          state.matchedLocation == AppRoutes.login ||
           state.matchedLocation == AppRoutes.register;
       if (!isAuth && !onAuthRoute) return AppRoutes.login;
       if (isAuth && onAuthRoute) return AppRoutes.dashboard;
@@ -44,21 +45,19 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(
-        path: AppRoutes.login,
-        builder: (_, __) => const LoginScreen(),
+        path: AppRoutes.splash,
+        builder: (_, __) => const SplashScreen(),
       ),
+      GoRoute(path: AppRoutes.login, builder: (_, _) => const LoginScreen()),
       GoRoute(
         path: AppRoutes.register,
-        builder: (_, __) => const RegisterScreen(),
+        builder: (_, _) => const RegisterScreen(),
       ),
       GoRoute(
         path: AppRoutes.dashboard,
-        builder: (_, __) => const DashboardScreen(),
+        builder: (_, _) => const DashboardScreen(),
       ),
-      GoRoute(
-        path: AppRoutes.jobs,
-        builder: (_, __) => const JobListScreen(),
-      ),
+      GoRoute(path: AppRoutes.jobs, builder: (_, _) => const JobListScreen()),
       GoRoute(
         path: '/jobs/:id',
         builder: (context, state) {
@@ -82,7 +81,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.profile,
-        builder: (_, __) => const ProfileScreen(),
+        builder: (_, _) => const ProfileScreen(),
       ),
     ],
   );
@@ -96,7 +95,8 @@ GoRouter createAppRouter({
   return GoRouter(
     initialLocation: initialLocation,
     redirect: (BuildContext context, GoRouterState state) {
-      final onAuthRoute = state.matchedLocation == AppRoutes.login ||
+      final onAuthRoute =
+          state.matchedLocation == AppRoutes.login ||
           state.matchedLocation == AppRoutes.register;
       if (!isAuthenticated && !onAuthRoute) return AppRoutes.login;
       if (isAuthenticated && onAuthRoute) return AppRoutes.dashboard;
@@ -108,21 +108,16 @@ GoRouter createAppRouter({
 
 final List<RouteBase> _appRoutes = [
   GoRoute(
-    path: AppRoutes.login,
-    builder: (_, __) => const LoginScreen(),
+    path: AppRoutes.splash,
+    builder: (_, __) => const SplashScreen(),
   ),
-  GoRoute(
-    path: AppRoutes.register,
-    builder: (_, __) => const RegisterScreen(),
-  ),
+  GoRoute(path: AppRoutes.login, builder: (_, _) => const LoginScreen()),
+  GoRoute(path: AppRoutes.register, builder: (_, _) => const RegisterScreen()),
   GoRoute(
     path: AppRoutes.dashboard,
-    builder: (_, __) => const DashboardScreen(),
+    builder: (_, _) => const DashboardScreen(),
   ),
-  GoRoute(
-    path: AppRoutes.jobs,
-    builder: (_, __) => const JobListScreen(),
-  ),
+  GoRoute(path: AppRoutes.jobs, builder: (_, _) => const JobListScreen()),
   GoRoute(
     path: '/jobs/:id',
     builder: (context, state) {
@@ -144,8 +139,5 @@ final List<RouteBase> _appRoutes = [
       return UploadPhotoScreen(jobId: id);
     },
   ),
-  GoRoute(
-    path: AppRoutes.profile,
-    builder: (_, __) => const ProfileScreen(),
-  ),
+  GoRoute(path: AppRoutes.profile, builder: (_, _) => const ProfileScreen()),
 ];

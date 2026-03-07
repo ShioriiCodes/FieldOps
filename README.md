@@ -1,6 +1,11 @@
 # FieldOps
 
-FieldOps is a production-oriented Flutter mobile app for field service management. It enables companies to assign jobs to workers in the field, track job progress, upload before-and-after photos, and manage technician workflows through a clean mobile interface backed by Supabase.
+[![FieldOps](https://img.shields.io/badge/Flutter-FieldOps-02569B?logo=flutter)](https://github.com/ShioriiCodes/FieldOps)
+
+**FieldOps** is a production-oriented Flutter mobile app for field service management. It enables companies to assign jobs to workers in the field, track job progress, upload before-and-after photos, and manage technician workflows through a clean mobile interface backed by [Supabase](https://supabase.com).
+
+- **Repository:** [github.com/ShioriiCodes/FieldOps](https://github.com/ShioriiCodes/FieldOps)
+- **App scope:** Workers only (assign jobs, check-in, photos). Admin (create/assign jobs) is handled via the website or Supabase Dashboard.
 
 ## Highlights
 
@@ -17,10 +22,9 @@ FieldOps is a production-oriented Flutter mobile app for field service managemen
 
 ### Authentication
 
-- Email sign up
-- Email sign in
+- Email sign up and sign in
 - Sign out
-- User profile support for `admin` and `worker` roles
+- User profile (name, email); app is **workers only** (admin is on the website)
 
 ### Dashboard
 
@@ -31,7 +35,7 @@ FieldOps is a production-oriented Flutter mobile app for field service managemen
 
 ### Jobs
 
-- List assigned jobs
+- List **assigned** jobs only (each job’s `assigned_to` must be the worker’s user UUID)
 - View job details
 - Update job status
 - Open map location for a job
@@ -113,6 +117,8 @@ class Env {
 
 Use the Supabase **publishable** key in the Flutter app, not the secret key.
 
+**Email confirmation:** By default Supabase requires users to confirm their email before signing in. For development or internal apps you can turn this off: **Authentication → Providers → Email** → disable **Confirm email**. If you already have users who never confirmed, run in the SQL Editor: `update auth.users set email_confirmed_at = now() where email_confirmed_at is null;`
+
 ### 3. Create database tables and policies
 
 Run the SQL from:
@@ -139,6 +145,38 @@ Create a bucket named `job_photos` in Supabase Storage and apply the matching ac
 flutter run
 ```
 
+### 6. Assign jobs so workers see them
+
+**Workers only see jobs where `assigned_to` equals their user ID.** If you add jobs in the database but leave `assigned_to` empty (NULL), they will not appear in the app.
+
+**To assign a job to a worker:**
+
+1. Get the worker’s user UUID from **Supabase → Authentication → Users** (copy the **UID**).
+2. In **Table Editor → jobs**, set the job’s **`assigned_to`** column to that UUID.
+
+**Example (SQL Editor):** assign a job to a known user ID:
+
+```sql
+UPDATE public.jobs
+SET assigned_to = '064eaad9-92a4-4516-808e-c67f020a045f'
+WHERE id = 'your-job-id';
+```
+
+Or when inserting a new job:
+
+```sql
+INSERT INTO public.jobs (title, description, status, assigned_to, created_at)
+VALUES (
+  'Repair at site A',
+  'Fix equipment.',
+  'pending',
+  '064eaad9-92a4-4516-808e-c67f020a045f',  -- worker's UUID from Auth → Users
+  now()
+);
+```
+
+Until `assigned_to` is set to the worker’s UUID, “My jobs” in the app will stay empty.
+
 ## Dependencies
 
 Main packages used in this project:
@@ -158,11 +196,13 @@ Main packages used in this project:
 
 ## Current Status
 
-This project includes:
+- Backend integration with Supabase (Auth, Postgres, Storage, RLS)
+- Feature-based architecture and reusable UI
+- Workers: assigned jobs, GPS check-in (100 m), before/after photos, map view
+- Session persistence (stay signed in across app restarts)
 
-- backend integration foundation
-- feature-based application structure
-- reusable UI system
-- production-style mobile layouts for core flows
+Extensible for admin web dashboard, offline support, push notifications, and richer realtime updates.
 
-It is ready to be extended with admin workflows, offline support, notifications, advanced job filters, and richer realtime experiences.
+---
+
+**FieldOps** · [ShioriiCodes/FieldOps](https://github.com/ShioriiCodes/FieldOps)

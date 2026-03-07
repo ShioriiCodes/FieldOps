@@ -6,7 +6,6 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/job_card.dart';
-import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/primary_button.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../jobs/providers/job_providers.dart';
@@ -21,7 +20,23 @@ class DashboardScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(AppConstants.appName),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              AppConstants.logoAsset,
+              height: 32,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => Icon(
+                Icons.work_rounded,
+                size: 28,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Text(AppConstants.appName),
+          ],
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.person_outline_rounded),
@@ -70,10 +85,55 @@ class DashboardScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  loading: () => const LoadingOverlay(label: 'Loading profile'),
-                  error: (error, _) => Text(
-                    'Welcome back',
-                    style: Theme.of(context).textTheme.headlineSmall,
+                  loading: () => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Welcome back',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '…',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Track assigned work, update job progress, and keep the field team aligned.',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              height: 1.5,
+                            ),
+                      ),
+                    ],
+                  ),
+                  error: (_, __) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Welcome back',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Worker',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Track assigned work, update job progress, and keep the field team aligned.',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              height: 1.5,
+                            ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -128,16 +188,45 @@ class DashboardScreen extends ConsumerWidget {
                     ),
                   );
                 },
-                loading: () => const Padding(
-                  padding: EdgeInsets.fromLTRB(
+                loading: () => Padding(
+                  padding: const EdgeInsets.fromLTRB(
                     AppTheme.pagePadding,
                     24,
                     AppTheme.pagePadding,
                     0,
                   ),
-                  child: LoadingOverlay(label: 'Loading dashboard'),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _StatCard(
+                              label: 'Assigned Jobs',
+                              value: '—',
+                              icon: Icons.assignment_outlined,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _StatCard(
+                              label: 'In Progress',
+                              value: '—',
+                              icon: Icons.timelapse_rounded,
+                              isAccent: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _StatCard(
+                        label: 'Completed Today',
+                        value: '—',
+                        icon: Icons.check_circle_outline_rounded,
+                      ),
+                    ],
+                  ),
                 ),
-                error: (_, _) => const SizedBox.shrink(),
+                error: (_, __) => const SizedBox.shrink(),
               ),
             ),
             SliverToBoxAdapter(
@@ -148,10 +237,17 @@ class DashboardScreen extends ConsumerWidget {
                   AppTheme.pagePadding,
                   0,
                 ),
-                child: PrimaryButton(
-                  label: 'Open my jobs',
-                  icon: Icons.work_outline_rounded,
-                  onPressed: () => context.push(AppRoutes.jobs),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PrimaryButton(
+                      label: 'Open my jobs',
+                      icon: Icons.work_outline_rounded,
+                      onPressed: () => context.push(AppRoutes.jobs),
+                    ),
+                    const SizedBox(height: 12),
+                    _JobCheckInCard(onTap: () => context.push(AppRoutes.jobs)),
+                  ],
                 ),
               ),
             ),
@@ -233,7 +329,29 @@ class DashboardScreen extends ConsumerWidget {
                       }).toList(),
                     );
                   },
-                  loading: () => const LoadingOverlay(label: 'Loading jobs'),
+                  loading: () => Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Loading jobs…',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                   error: (error, _) => Text(
                     'Unable to load jobs right now.',
                     style: Theme.of(context).textTheme.bodyMedium,
@@ -242,6 +360,68 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _JobCheckInCard extends StatelessWidget {
+  const _JobCheckInCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.gps_fixed,
+                  color: theme.colorScheme.primary,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Job check-in',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Open a job, tap Check Location, then Start job when you\'re within 100 m.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
         ),
       ),
     );

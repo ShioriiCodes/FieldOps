@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/providers/location_provider.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
@@ -81,7 +82,7 @@ class ProfileScreen extends ConsumerWidget {
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
-                            profile.role.name.toUpperCase(),
+                            'WORKER',
                             style: TextStyle(
                               color: Theme.of(context)
                                   .colorScheme
@@ -116,12 +117,14 @@ class ProfileScreen extends ConsumerWidget {
                         _InfoRow(
                           icon: Icons.shield_outlined,
                           label: 'Role',
-                          value: profile.role.name.toUpperCase(),
+                          value: 'Worker',
                         ),
                       ],
                     ),
                   ),
                 ),
+                const SizedBox(height: 24),
+                const _LocationServiceCard(),
                 const SizedBox(height: 24),
                 PrimaryButton(
                   label: 'Sign out',
@@ -149,6 +152,108 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LocationServiceCard extends ConsumerStatefulWidget {
+  const _LocationServiceCard();
+
+  @override
+  ConsumerState<_LocationServiceCard> createState() => _LocationServiceCardState();
+}
+
+class _LocationServiceCardState extends ConsumerState<_LocationServiceCard> {
+  String? _statusMessage;
+  bool _isChecking = false;
+
+  Future<void> _checkLocationAccess() async {
+    setState(() {
+      _isChecking = true;
+      _statusMessage = null;
+    });
+    try {
+      final locationService = ref.read(locationServiceProvider);
+      final serviceEnabled = await locationService.isLocationServiceEnabled();
+      if (!mounted) return;
+      if (!serviceEnabled) {
+        setState(() => _statusMessage = 'Location services are disabled. Enable them in device settings.');
+        return;
+      }
+      final granted = await locationService.requestPermission();
+      if (!mounted) return;
+      setState(() => _statusMessage = granted
+          ? 'Location access allowed. You can use GPS check-in on job details.'
+          : 'Location permission denied. Allow location to check in at job sites.');
+    } catch (e) {
+      if (mounted) setState(() => _statusMessage = 'Could not check location: $e');
+    } finally {
+      if (mounted) setState(() => _isChecking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.gps_fixed, color: theme.colorScheme.primary),
+                const SizedBox(width: 10),
+                Text(
+                  'Location service',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Used for GPS job check-in. You must be within 100 m of a job site to start a job.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_statusMessage != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _statusMessage!,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _isChecking ? null : _checkLocationAccess,
+                icon: _isChecking
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: theme.colorScheme.primary,
+                        ),
+                      )
+                    : const Icon(Icons.my_location, size: 20),
+                label: Text(_isChecking ? 'Checking…' : 'Check location access'),
+              ),
+            ),
+          ],
         ),
       ),
     );

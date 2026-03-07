@@ -34,20 +34,40 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- RLS: users can read/update own row
+-- RLS: users can read/update/insert own row (insert needed for signup profile creation)
 alter table public.users enable row level security;
 
 create policy "Users can read own profile"
   on public.users for select
   using (auth.uid() = id);
 
+-- Allow reading profile by email (e.g. when profile row has different id after duplicate-email)
+create policy "Users can read own profile by email"
+  on public.users for select
+  using (email = (select email from auth.users where id = auth.uid()));
+
+create policy "Users can insert own profile"
+  on public.users for insert
+  with check (auth.uid() = id);
+
 create policy "Users can update own profile"
   on public.users for update
   using (auth.uid() = id);
 
+-- Allow updating profile row by email to set id = auth.uid() (link profile after duplicate-email)
+create policy "Users can update own profile by email"
+  on public.users for update
+  using (email = (select email from auth.users where id = auth.uid()));
+
+-- Required: allow app role to access table (otherwise "permission denied for table users")
+grant usage on schema public to anon, authenticated;
+grant all on table public.users to anon, authenticated;
+
 -- =============================================================================
 -- 2. JOBS
 -- =============================================================================
+-- Workers only see jobs where assigned_to = their auth.uid(). Assign jobs by
+-- setting assigned_to to the worker's UUID (from Authentication → Users).
 create table if not exists public.jobs (
   id uuid primary key default gen_random_uuid(),
   title text not null,
@@ -67,17 +87,19 @@ create policy "Workers see assigned jobs"
   on public.jobs for select
   using (assigned_to = auth.uid());
 
--- Admins: full access (optional; add if you have admin role checks)
--- create policy "Admins see all jobs"
---   on public.jobs for all
---   using (
---     exists (select 1 from public.users where id = auth.uid() and role = 'admin')
---   );
+-- Admins: see all jobs (so "My Jobs" shows full list for admin role)
+create policy "Admins see all jobs"
+  on public.jobs for select
+  using (
+    exists (select 1 from public.users where id = auth.uid() and role = 'admin')
+  );
 
 -- Workers: can update only their assigned jobs (e.g. status)
 create policy "Workers update assigned jobs"
   on public.jobs for update
   using (assigned_to = auth.uid());
+
+grant all on table public.jobs to anon, authenticated;
 
 -- =============================================================================
 -- 3. JOB PHOTOS
@@ -110,6 +132,8 @@ create policy "Workers insert photos for assigned jobs"
       where jobs.id = job_photos.job_id and jobs.assigned_to = auth.uid()
     )
   );
+
+grant all on table public.job_photos to anon, authenticated;
 
 -- =============================================================================
 -- 4. STORAGE BUCKET (job_photos)

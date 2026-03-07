@@ -14,7 +14,7 @@ class JobRepository {
 
   final SupabaseClient _client;
 
-  /// Jobs assigned to the current user (worker). Realtime if subscribed elsewhere.
+  /// Jobs assigned to the current user (worker).
   Future<List<JobModel>> getAssignedJobs(String userId) async {
     final res = await _client
         .from(SupabaseConstants.tableJobs)
@@ -45,12 +45,13 @@ class JobRepository {
     }).eq(SupabaseConstants.colId, jobId);
   }
 
-  /// Photos for a job.
+  /// Photos for a job (newest first).
   Future<List<JobPhotoModel>> getJobPhotos(String jobId) async {
     final res = await _client
         .from(SupabaseConstants.tableJobPhotos)
         .select()
-        .eq(SupabaseConstants.colJobId, jobId);
+        .eq(SupabaseConstants.colJobId, jobId)
+        .order(SupabaseConstants.colCreatedAt, ascending: false);
 
     return (res as List)
         .map((e) => JobPhotoModel.fromJson(e as Map<String, dynamic>))

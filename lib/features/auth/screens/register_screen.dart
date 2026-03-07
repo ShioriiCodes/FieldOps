@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -54,10 +55,26 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             role: UserRole.worker,
           );
       if (mounted) context.go(AppRoutes.dashboard);
+    } on AuthException catch (e) {
+      if (mounted) {
+        final isAlreadyRegistered = e.code == 'user_already_exists' ||
+            e.message.toLowerCase().contains('already registered');
+        setState(() {
+          _errorMessage = isAlreadyRegistered
+              ? 'An account with this email already exists. Sign in instead.'
+              : (e.message.isNotEmpty ? e.message : e.toString());
+          _isLoading = false;
+        });
+      }
     } catch (e) {
       if (mounted) {
+        final msg = e.toString();
+        final isAlreadyRegistered = msg.toLowerCase().contains('already registered') ||
+            msg.contains('user_already_exists');
         setState(() {
-          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+          _errorMessage = isAlreadyRegistered
+              ? 'An account with this email already exists. Sign in instead.'
+              : msg.replaceFirst('Exception: ', '');
           _isLoading = false;
         });
       }
@@ -140,11 +157,28 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               color: Theme.of(context).colorScheme.errorContainer,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Text(
-                              _errorMessage!,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onErrorContainer,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _errorMessage!,
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.onErrorContainer,
+                                  ),
+                                ),
+                                if (_errorMessage!.toLowerCase().contains('already exists')) ...[
+                                  const SizedBox(height: 12),
+                                  TextButton(
+                                    onPressed: () => context.go(AppRoutes.login),
+                                    style: TextButton.styleFrom(
+                                      padding: EdgeInsets.zero,
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    child: const Text('Sign in'),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ],

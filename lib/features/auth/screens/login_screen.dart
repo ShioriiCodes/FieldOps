@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -47,10 +48,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             password: _passwordController.text,
           );
       if (mounted) context.go(AppRoutes.dashboard);
+    } on AuthException catch (e) {
+      if (mounted) {
+        final isEmailNotConfirmed = e.message.contains('Email not confirmed') ||
+            (e.message.contains('email_not_confirmed')) ||
+            (e.code != null && e.code!.contains('email_not_confirmed'));
+        setState(() {
+          _errorMessage = isEmailNotConfirmed
+              ? 'Please confirm your email using the link we sent you, then try signing in again. If you did not receive it, check spam or ask your admin to disable "Confirm email" in Supabase (Authentication → Providers → Email).'
+              : (e.message.isNotEmpty ? e.message : e.toString());
+          _isLoading = false;
+        });
+      }
     } catch (e) {
       if (mounted) {
+        final msg = e.toString();
+        final isEmailNotConfirmed = msg.contains('Email not confirmed') ||
+            msg.contains('email_not_confirmed');
         setState(() {
-          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+          _errorMessage = isEmailNotConfirmed
+              ? 'Please confirm your email using the link we sent you, then try again. To allow sign-in without confirmation, disable "Confirm email" in Supabase (Authentication → Providers → Email).'
+              : msg.replaceFirst('Exception: ', '');
           _isLoading = false;
         });
       }

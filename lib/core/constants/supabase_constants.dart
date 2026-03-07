@@ -23,7 +23,7 @@ class SupabaseConstants {
   static const String colAssignedTo = 'assigned_to';
   static const String colCreatedAt = 'created_at';
 
-  // Columns - job_photos
+  // Columns - job_photos (colCreatedAt shared with jobs)
   static const String colJobId = 'job_id';
   static const String colImageUrl = 'image_url';
   static const String colType = 'type';

@@ -1,12 +1,17 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/constants/supabase_constants.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../models/job_photo_model.dart';
 import '../providers/job_providers.dart';
+import '../widgets/photo_upload_button.dart';
 
+/// Screen to upload before/after job photos via camera.
 class UploadPhotoScreen extends ConsumerStatefulWidget {
   const UploadPhotoScreen({super.key, required this.jobId});
 
@@ -20,52 +25,51 @@ class _UploadPhotoScreenState extends ConsumerState<UploadPhotoScreen> {
   final ImagePicker _picker = ImagePicker();
   bool _uploading = false;
   String? _error;
+  String? _successMessage;
 
-  Future<void> _pickAndUpload(String type) async {
+  /// Opens camera and returns the captured image file, or null if cancelled.
+  Future<File?> pickImageFromCamera() async {
+    final XFile? file = await _picker.pickImage(
+      source: ImageSource.camera,
+      imageQuality: 85,
+    );
+    if (file == null) return null;
+    return File(file.path);
+  }
+
+  Future<void> _uploadPhoto(String type) async {
     setState(() {
       _error = null;
+      _successMessage = null;
       _uploading = true;
     });
+
     try {
-      final source = await showModalBottomSheet<ImageSource>(
-        context: context,
-        builder: (context) => SafeArea(
-          child: Wrap(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.camera_alt),
-                title: const Text('Camera'),
-                onTap: () => Navigator.pop(context, ImageSource.camera),
-              ),
-              ListTile(
-                leading: const Icon(Icons.photo_library),
-                title: const Text('Gallery'),
-                onTap: () => Navigator.pop(context, ImageSource.gallery),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (source == null || !mounted) {
+      final File? image = await pickImageFromCamera();
+      if (image == null || !mounted) {
         setState(() => _uploading = false);
         return;
       }
-      final XFile? file = await _picker.pickImage(source: source, imageQuality: 85);
-      if (file == null || !mounted) {
-        setState(() => _uploading = false);
-        return;
-      }
-      await ref.read(jobRepositoryProvider).uploadJobPhoto(
-            jobId: widget.jobId,
-            filePath: file.path,
-            type: type,
+
+      await ref.read(jobPhotoRepositoryProvider).uploadPhoto(
+            image,
+            widget.jobId,
+            type,
           );
+
       ref.invalidate(jobPhotosProvider(widget.jobId));
       ref.invalidate(jobDetailProvider(widget.jobId));
+
       if (mounted) {
-        setState(() => _uploading = false);
+        setState(() {
+          _uploading = false;
+          _successMessage = '$type photo uploaded successfully.';
+        });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$type photo uploaded')),
+          SnackBar(
+            content: Text(_successMessage!),
+            backgroundColor: Theme.of(context).colorScheme.primary,
+          ),
         );
       }
     } catch (e) {
@@ -84,140 +88,136 @@ class _UploadPhotoScreenState extends ConsumerState<UploadPhotoScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Job photos'),
+        title: const Text('Upload Job Photo'),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.pop(),
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(AppTheme.pagePadding),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_error != null) ...[
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                ),
+                child: Text(
+                  _error!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onErrorContainer,
+                  ),
+                ),
               ),
               const SizedBox(height: 16),
             ],
-            _PhotoSection(
-              title: 'Before',
-              type: SupabaseConstants.photoTypeBefore,
-              photosAsync: photosAsync,
-              onUpload: () => _pickAndUpload(SupabaseConstants.photoTypeBefore),
-              uploading: _uploading,
+            if (_successMessage != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_rounded,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _successMessage!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            Text(
+              'Take a photo for this job. Add a before and/or after photo.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
             ),
             const SizedBox(height: 24),
-            _PhotoSection(
-              title: 'After',
-              type: SupabaseConstants.photoTypeAfter,
-              photosAsync: photosAsync,
-              onUpload: () => _pickAndUpload(SupabaseConstants.photoTypeAfter),
-              uploading: _uploading,
+            photosAsync.when(
+              data: (photos) {
+                final beforeList = photos
+                    .where((p) =>
+                        p.type.value == SupabaseConstants.photoTypeBefore)
+                    .toList();
+                final afterList = photos
+                    .where((p) =>
+                        p.type.value == SupabaseConstants.photoTypeAfter)
+                    .toList();
+                final before =
+                    beforeList.isNotEmpty ? beforeList.first : null;
+                final after =
+                    afterList.isNotEmpty ? afterList.first : null;
+                return Column(
+                  children: [
+                    PhotoUploadButton(
+                      label: 'Upload BEFORE photo',
+                      imageUrl: before?.imageUrl,
+                      isLoading: _uploading,
+                      onUpload: () =>
+                          _uploadPhoto(SupabaseConstants.photoTypeBefore),
+                    ),
+                    const SizedBox(height: AppTheme.sectionSpacing),
+                    PhotoUploadButton(
+                      label: 'Upload AFTER photo',
+                      imageUrl: after?.imageUrl,
+                      isLoading: _uploading,
+                      onUpload: () =>
+                          _uploadPhoto(SupabaseConstants.photoTypeAfter),
+                    ),
+                  ],
+                );
+              },
+              loading: () => Column(
+                children: [
+                  PhotoUploadButton(
+                    label: 'Upload BEFORE photo',
+                    isLoading: true,
+                    onUpload: () {},
+                  ),
+                  const SizedBox(height: AppTheme.sectionSpacing),
+                  PhotoUploadButton(
+                    label: 'Upload AFTER photo',
+                    isLoading: true,
+                    onUpload: () {},
+                  ),
+                ],
+              ),
+              error: (_, __) => Column(
+                children: [
+                  PhotoUploadButton(
+                    label: 'Upload BEFORE photo',
+                    isLoading: _uploading,
+                    onUpload: () =>
+                        _uploadPhoto(SupabaseConstants.photoTypeBefore),
+                  ),
+                  const SizedBox(height: AppTheme.sectionSpacing),
+                  PhotoUploadButton(
+                    label: 'Upload AFTER photo',
+                    isLoading: _uploading,
+                    onUpload: () =>
+                        _uploadPhoto(SupabaseConstants.photoTypeAfter),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _PhotoSection extends StatelessWidget {
-  const _PhotoSection({
-    required this.title,
-    required this.type,
-    required this.photosAsync,
-    required this.onUpload,
-    required this.uploading,
-  });
-
-  final String title;
-  final String type;
-  final AsyncValue<List<JobPhotoModel>> photosAsync;
-  final VoidCallback onUpload;
-  final bool uploading;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '$title photo',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-        ),
-        const SizedBox(height: 12),
-        photosAsync.when(
-          data: (photos) {
-            final filtered =
-                photos.where((p) => p.type.value == type).toList();
-            return Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ...filtered.map((p) => _PhotoThumb(url: p.imageUrl)),
-                _AddPhotoCard(
-                  onTap: uploading ? null : onUpload,
-                  loading: uploading,
-                ),
-              ],
-            );
-          },
-          loading: () => _AddPhotoCard(onTap: null, loading: true),
-          error: (_, __) => _AddPhotoCard(
-            onTap: uploading ? null : onUpload,
-            loading: uploading,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PhotoThumb extends StatelessWidget {
-  const _PhotoThumb({required this.url});
-
-  final String url;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: Image.network(
-        url,
-        width: 100,
-        height: 100,
-        fit: BoxFit.cover,
-      ),
-    );
-  }
-}
-
-class _AddPhotoCard extends StatelessWidget {
-  const _AddPhotoCard({this.onTap, required this.loading});
-
-  final VoidCallback? onTap;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        width: 100,
-        height: 100,
-        decoration: BoxDecoration(
-          border: Border.all(color: Theme.of(context).colorScheme.outline),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: loading
-            ? const Center(child: CircularProgressIndicator())
-            : const Center(child: Icon(Icons.add_photo_alternate, size: 32)),
       ),
     );
   }

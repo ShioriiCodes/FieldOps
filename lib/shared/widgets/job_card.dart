@@ -67,6 +67,23 @@ class JobCard extends StatelessWidget {
                           ),
                     ),
                   ),
+                  if (job.hasLocation) ...[
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.gps_fixed,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Check-in',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
                   const Icon(
                     Icons.chevron_right_rounded,
                     color: AppColors.textSecondary,

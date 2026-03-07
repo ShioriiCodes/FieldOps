@@ -4,12 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/constants/supabase_constants.dart';
+import '../../../../core/providers/location_provider.dart';
+import '../../../../core/services/location_service.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/distance_utils.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/primary_button.dart';
 import '../../../../shared/widgets/status_badge.dart';
 import '../models/job_model.dart';
 import '../providers/job_providers.dart';
+import '../widgets/photo_upload_button.dart';
 
 class JobDetailScreen extends ConsumerWidget {
   const JobDetailScreen({super.key, required this.jobId});
@@ -78,6 +83,68 @@ class _JobDetailContent extends ConsumerStatefulWidget {
 
 class _JobDetailContentState extends ConsumerState<_JobDetailContent> {
   bool _updating = false;
+  double? _lastCheckedDistanceMeters;
+  String? _locationErrorMessage;
+  bool _isCheckingLocation = false;
+
+  static const double _checkInRadiusMeters = 100.0;
+
+  Future<void> _checkLocation() async {
+    final job = widget.job;
+    if (!job.hasLocation) return;
+    setState(() {
+      _isCheckingLocation = true;
+      _locationErrorMessage = null;
+      _lastCheckedDistanceMeters = null;
+    });
+    try {
+      final locationService = ref.read(locationServiceProvider);
+      final result = await locationService.getCurrentLocation();
+      if (!mounted) return;
+      switch (result) {
+        case LocationSuccess(:final latitude, :final longitude):
+          final distance = calculateDistance(
+            latitude,
+            longitude,
+            job.latitude!,
+            job.longitude!,
+          );
+          setState(() {
+            _lastCheckedDistanceMeters = distance;
+            _locationErrorMessage = null;
+          });
+          break;
+        case LocationFailure(:final message):
+          setState(() {
+            _locationErrorMessage = message;
+            _lastCheckedDistanceMeters = null;
+          });
+          break;
+      }
+    } finally {
+      if (mounted) setState(() => _isCheckingLocation = false);
+    }
+  }
+
+  bool get _canStartJob {
+    final job = widget.job;
+    if (job.status == JobStatus.completed) return false;
+    if (!job.hasLocation) return true;
+    if (_lastCheckedDistanceMeters == null) return false;
+    return _lastCheckedDistanceMeters! <= _checkInRadiusMeters;
+  }
+
+  String? get _startJobMessage {
+    final job = widget.job;
+    if (!job.hasLocation) return null;
+    if (_lastCheckedDistanceMeters == null) {
+      return 'Check your location first to start this job.';
+    }
+    if (_lastCheckedDistanceMeters! > _checkInRadiusMeters) {
+      return 'You must be within 100m of the job location to start.';
+    }
+    return null;
+  }
 
   Future<void> _updateStatus(JobStatus status) async {
     if (_updating) return;
@@ -204,8 +271,27 @@ class _JobDetailContentState extends ConsumerState<_JobDetailContent> {
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
+          const SizedBox(height: 24),
+          _JobLocationCheckSection(
+            job: job,
+            lastCheckedDistanceMeters: _lastCheckedDistanceMeters,
+            locationErrorMessage: _locationErrorMessage,
+            isCheckingLocation: _isCheckingLocation,
+            onCheckLocation: _checkLocation,
+          ),
+          const SizedBox(height: 24),
+          _JobPhotosSection(jobId: job.id),
           const SizedBox(height: 32),
           Text('Actions', style: Theme.of(context).textTheme.titleLarge),
+          if (_startJobMessage != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _startJobMessage!,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             children: [
@@ -215,9 +301,7 @@ class _JobDetailContentState extends ConsumerState<_JobDetailContent> {
                   icon: Icons.play_arrow_rounded,
                   isSecondary: true,
                   isLoading: _updating,
-                  onPressed: job.status == JobStatus.completed
-                      ? null
-                      : () => _updateStatus(JobStatus.inProgress),
+                  onPressed: _canStartJob ? () => _updateStatus(JobStatus.inProgress) : null,
                 ),
               ),
               const SizedBox(width: 12),
@@ -257,6 +341,173 @@ class _JobDetailContentState extends ConsumerState<_JobDetailContent> {
   }
 }
 
+class _JobLocationCheckSection extends StatelessWidget {
+  const _JobLocationCheckSection({
+    required this.job,
+    required this.lastCheckedDistanceMeters,
+    required this.locationErrorMessage,
+    required this.isCheckingLocation,
+    required this.onCheckLocation,
+  });
+
+  final JobModel job;
+  final double? lastCheckedDistanceMeters;
+  final String? locationErrorMessage;
+  final bool isCheckingLocation;
+  final VoidCallback onCheckLocation;
+
+  static const double _checkInRadiusMeters = 100.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hasLocation = job.hasLocation;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.gps_fixed, color: theme.colorScheme.primary),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'GPS job check-in',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    Text(
+                      'Job location',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (hasLocation) ...[
+              Text(
+                'Latitude: ${job.latitude!.toStringAsFixed(5)}',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Longitude: ${job.longitude!.toStringAsFixed(5)}',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ] else ...[
+              Text(
+                'No coordinates for this job.',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'GPS check-in is available when this job has a location. Add latitude and longitude in the admin dashboard or Supabase.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            if (hasLocation)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: isCheckingLocation ? null : onCheckLocation,
+                  icon: isCheckingLocation
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: theme.colorScheme.primary,
+                          ),
+                        )
+                      : const Icon(Icons.my_location),
+                  label: Text(isCheckingLocation ? 'Checking…' : 'Check Location'),
+                ),
+              ),
+            if (locationErrorMessage != null) ...[
+              const SizedBox(height: 12),
+              Card(
+                color: theme.colorScheme.errorContainer.withValues(alpha: 0.5),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.warning_amber_rounded,
+                          size: 20, color: theme.colorScheme.error),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          locationErrorMessage!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onErrorContainer,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            if (lastCheckedDistanceMeters != null && locationErrorMessage == null) ...[
+              const SizedBox(height: 12),
+              Card(
+                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Distance to job: ${lastCheckedDistanceMeters!.round()} meters',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Icon(
+                            lastCheckedDistanceMeters! <= _checkInRadiusMeters
+                                ? Icons.check_circle_rounded
+                                : Icons.cancel_rounded,
+                            size: 20,
+                            color: lastCheckedDistanceMeters! <= _checkInRadiusMeters
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.error,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            lastCheckedDistanceMeters! <= _checkInRadiusMeters
+                                ? 'Within allowed range'
+                                : 'Too far (must be within 100m)',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: lastCheckedDistanceMeters! <= _checkInRadiusMeters
+                                      ? theme.colorScheme.primary
+                                      : theme.colorScheme.error,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _DetailSection extends StatelessWidget {
   const _DetailSection({
     required this.title,
@@ -287,6 +538,95 @@ class _DetailSection extends StatelessWidget {
             child,
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _JobPhotosSection extends ConsumerWidget {
+  const _JobPhotosSection({required this.jobId});
+
+  final String jobId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final photosAsync = ref.watch(jobPhotosProvider(jobId));
+
+    return photosAsync.when(
+      data: (photos) {
+        final beforeList = photos
+            .where((p) => p.type.value == SupabaseConstants.photoTypeBefore)
+            .toList();
+        final afterList = photos
+            .where((p) => p.type.value == SupabaseConstants.photoTypeAfter)
+            .toList();
+        final beforeUrl =
+            beforeList.isNotEmpty ? beforeList.first.imageUrl : null;
+        final afterUrl =
+            afterList.isNotEmpty ? afterList.first.imageUrl : null;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.photo_library_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'Job Photos',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            PhotoUploadButton(
+              label: 'Before Photo',
+              imageUrl: beforeUrl,
+              onUpload: () =>
+                  context.push('/jobs/$jobId/upload-photo'),
+            ),
+            const SizedBox(height: 12),
+            PhotoUploadButton(
+              label: 'After Photo',
+              imageUrl: afterUrl,
+              onUpload: () =>
+                  context.push('/jobs/$jobId/upload-photo'),
+            ),
+          ],
+        );
+      },
+      loading: () => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Job Photos',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          const Center(child: CircularProgressIndicator()),
+        ],
+      ),
+      error: (_, __) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Job Photos',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          PhotoUploadButton(
+            label: 'Before Photo',
+            onUpload: () => context.push('/jobs/$jobId/upload-photo'),
+          ),
+          const SizedBox(height: 12),
+          PhotoUploadButton(
+            label: 'After Photo',
+            onUpload: () => context.push('/jobs/$jobId/upload-photo'),
+          ),
+        ],
       ),
     );
   }
