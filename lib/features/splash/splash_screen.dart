@@ -62,19 +62,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                 AppConstants.logoAsset,
                 width: 140,
                 fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => Icon(
-                  Icons.work_rounded,
-                  size: 100,
-                  color: primaryColor,
-                ),
+                errorBuilder: (_, _, _) =>
+                    Icon(Icons.work_rounded, size: 100, color: primaryColor),
               ),
               const SizedBox(height: 24),
               Text(
                 'FieldOps',
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: primaryColor,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  color: primaryColor,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 32),
               SizedBox(

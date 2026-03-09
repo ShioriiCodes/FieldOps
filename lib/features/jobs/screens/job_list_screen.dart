@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,11 +11,35 @@ import '../../../../shared/widgets/primary_button.dart';
 import '../models/job_model.dart';
 import '../providers/job_providers.dart';
 
-class JobListScreen extends ConsumerWidget {
+/// Interval for polling job list while this screen is visible.
+const Duration _jobListPollInterval = Duration(seconds: 60);
+
+class JobListScreen extends ConsumerStatefulWidget {
   const JobListScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<JobListScreen> createState() => _JobListScreenState();
+}
+
+class _JobListScreenState extends ConsumerState<JobListScreen> {
+  Timer? _pollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _pollTimer = Timer.periodic(_jobListPollInterval, (_) {
+      if (mounted) ref.invalidate(assignedJobsProvider);
+    });
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final jobsAsync = ref.watch(assignedJobsProvider);
 
     return Scaffold(

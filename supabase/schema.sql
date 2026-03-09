@@ -136,7 +136,47 @@ create policy "Workers insert photos for assigned jobs"
 grant all on table public.job_photos to anon, authenticated;
 
 -- =============================================================================
--- 4. STORAGE BUCKET (job_photos)
+-- 4. JOB EVENTS (activity timeline)
+-- =============================================================================
+-- event_type: job_created, worker_assigned, worker_arrived, before_photo_uploaded,
+--             job_started, after_photo_uploaded, job_completed
+create table if not exists public.job_events (
+  id uuid primary key default gen_random_uuid(),
+  job_id uuid not null references public.jobs(id) on delete cascade,
+  user_id uuid references public.users(id) on delete set null,
+  event_type text not null,
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_job_events_job_id on public.job_events(job_id);
+create index if not exists idx_job_events_created_at on public.job_events(created_at desc);
+
+alter table public.job_events enable row level security;
+
+-- Workers: see events only for jobs assigned to them
+create policy "Workers see events of assigned jobs"
+  on public.job_events for select
+  using (
+    exists (
+      select 1 from public.jobs
+      where jobs.id = job_events.job_id and jobs.assigned_to = auth.uid()
+    )
+  );
+
+-- Workers: insert events only for jobs assigned to them
+create policy "Workers insert events for assigned jobs"
+  on public.job_events for insert
+  with check (
+    exists (
+      select 1 from public.jobs
+      where jobs.id = job_events.job_id and jobs.assigned_to = auth.uid()
+    )
+  );
+
+grant all on table public.job_events to anon, authenticated;
+
+-- =============================================================================
+-- 5. STORAGE BUCKET (job_photos)
 -- =============================================================================
 -- Create bucket in Dashboard: Storage -> New bucket -> "job_photos"
 -- Then add policy (Storage policies in Dashboard or via SQL):

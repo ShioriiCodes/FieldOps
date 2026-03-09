@@ -27,7 +27,7 @@ class DashboardScreen extends ConsumerWidget {
               AppConstants.logoAsset,
               height: 32,
               fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => Icon(
+              errorBuilder: (_, _, _) => Icon(
                 Icons.work_rounded,
                 size: 28,
                 color: Theme.of(context).colorScheme.primary,
@@ -66,9 +66,9 @@ class DashboardScreen extends ConsumerWidget {
                       Text(
                         'Welcome back',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
-                            ),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       Text(
@@ -79,9 +79,9 @@ class DashboardScreen extends ConsumerWidget {
                       Text(
                         'Track assigned work, update job progress, and keep the field team aligned.',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              height: 1.5,
-                            ),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          height: 1.5,
+                        ),
                       ),
                     ],
                   ),
@@ -91,9 +91,9 @@ class DashboardScreen extends ConsumerWidget {
                       Text(
                         'Welcome back',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
-                            ),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       Text(
@@ -104,21 +104,21 @@ class DashboardScreen extends ConsumerWidget {
                       Text(
                         'Track assigned work, update job progress, and keep the field team aligned.',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              height: 1.5,
-                            ),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          height: 1.5,
+                        ),
                       ),
                     ],
                   ),
-                  error: (_, __) => Column(
+                  error: (_, _) => Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'Welcome back',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
-                            ),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       Text(
@@ -129,9 +129,9 @@ class DashboardScreen extends ConsumerWidget {
                       Text(
                         'Track assigned work, update job progress, and keep the field team aligned.',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              height: 1.5,
-                            ),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          height: 1.5,
+                        ),
                       ),
                     ],
                   ),
@@ -141,7 +141,9 @@ class DashboardScreen extends ConsumerWidget {
             SliverToBoxAdapter(
               child: jobsAsync.when(
                 data: (jobs) {
-                  final inProgress = jobs.where((job) => job.status.name == 'inProgress').length;
+                  final inProgress = jobs
+                      .where((job) => job.status.name == 'inProgress')
+                      .length;
                   final completedToday = jobs.where((job) {
                     final now = DateTime.now();
                     return job.status.name == 'completed' &&
@@ -226,7 +228,7 @@ class DashboardScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-                error: (_, __) => const SizedBox.shrink(),
+                error: (_, _) => const SizedBox.shrink(),
               ),
             ),
             SliverToBoxAdapter(
@@ -305,10 +307,11 @@ class DashboardScreen extends ConsumerWidget {
                               Text(
                                 'New work orders will appear here as soon as they are assigned.',
                                 textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
                                     ),
                               ),
                             ],
@@ -472,8 +475,8 @@ class _StatCard extends StatelessWidget {
                   Text(
                     label,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
               ),

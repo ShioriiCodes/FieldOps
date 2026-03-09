@@ -7,7 +7,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/constants/supabase_constants.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../models/job_photo_model.dart';
+import '../../auth/providers/auth_providers.dart';
+import '../models/job_event_model.dart';
 import '../providers/job_providers.dart';
 import '../widgets/photo_upload_button.dart';
 
@@ -51,14 +52,29 @@ class _UploadPhotoScreenState extends ConsumerState<UploadPhotoScreen> {
         return;
       }
 
-      await ref.read(jobPhotoRepositoryProvider).uploadPhoto(
-            image,
-            widget.jobId,
-            type,
-          );
+      await ref
+          .read(jobPhotoRepositoryProvider)
+          .uploadPhoto(image, widget.jobId, type);
 
       ref.invalidate(jobPhotosProvider(widget.jobId));
       ref.invalidate(jobDetailProvider(widget.jobId));
+
+      final userId = ref.read(currentAuthUserProvider)?.id;
+      if (userId != null) {
+        try {
+          final eventType = type == SupabaseConstants.photoTypeBefore
+              ? JobEventType.beforePhotoUploaded
+              : JobEventType.afterPhotoUploaded;
+          await ref.read(jobEventRepositoryProvider).insertEvent(
+                jobId: widget.jobId,
+                userId: userId,
+                eventType: eventType,
+              );
+          ref.invalidate(jobEventsProvider(widget.jobId));
+        } catch (_) {
+          // Event insert is non-critical
+        }
+      }
 
       if (mounted) {
         setState(() {
@@ -133,7 +149,9 @@ class _UploadPhotoScreenState extends ConsumerState<UploadPhotoScreen> {
                       child: Text(
                         _successMessage!,
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.onPrimaryContainer,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onPrimaryContainer,
                         ),
                       ),
                     ),
@@ -145,24 +163,24 @@ class _UploadPhotoScreenState extends ConsumerState<UploadPhotoScreen> {
             Text(
               'Take a photo for this job. Add a before and/or after photo.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 24),
             photosAsync.when(
               data: (photos) {
                 final beforeList = photos
-                    .where((p) =>
-                        p.type.value == SupabaseConstants.photoTypeBefore)
+                    .where(
+                      (p) => p.type.value == SupabaseConstants.photoTypeBefore,
+                    )
                     .toList();
                 final afterList = photos
-                    .where((p) =>
-                        p.type.value == SupabaseConstants.photoTypeAfter)
+                    .where(
+                      (p) => p.type.value == SupabaseConstants.photoTypeAfter,
+                    )
                     .toList();
-                final before =
-                    beforeList.isNotEmpty ? beforeList.first : null;
-                final after =
-                    afterList.isNotEmpty ? afterList.first : null;
+                final before = beforeList.isNotEmpty ? beforeList.first : null;
+                final after = afterList.isNotEmpty ? afterList.first : null;
                 return Column(
                   children: [
                     PhotoUploadButton(
@@ -198,7 +216,7 @@ class _UploadPhotoScreenState extends ConsumerState<UploadPhotoScreen> {
                   ),
                 ],
               ),
-              error: (_, __) => Column(
+              error: (_, _) => Column(
                 children: [
                   PhotoUploadButton(
                     label: 'Upload BEFORE photo',

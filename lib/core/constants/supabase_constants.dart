@@ -7,6 +7,7 @@ class SupabaseConstants {
   static const String tableUsers = 'users';
   static const String tableJobs = 'jobs';
   static const String tableJobPhotos = 'job_photos';
+  static const String tableJobEvents = 'job_events';
 
   // Columns - users
   static const String colId = 'id';
@@ -27,6 +28,10 @@ class SupabaseConstants {
   static const String colJobId = 'job_id';
   static const String colImageUrl = 'image_url';
   static const String colType = 'type';
+
+  // Columns - job_events
+  static const String colUserId = 'user_id';
+  static const String colEventType = 'event_type';
 
   // Storage
   static const String bucketJobPhotos = 'job_photos';

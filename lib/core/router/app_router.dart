@@ -44,10 +44,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      GoRoute(
-        path: AppRoutes.splash,
-        builder: (_, __) => const SplashScreen(),
-      ),
+      GoRoute(path: AppRoutes.splash, builder: (_, _) => const SplashScreen()),
       GoRoute(path: AppRoutes.login, builder: (_, _) => const LoginScreen()),
       GoRoute(
         path: AppRoutes.register,
@@ -107,10 +104,7 @@ GoRouter createAppRouter({
 }
 
 final List<RouteBase> _appRoutes = [
-  GoRoute(
-    path: AppRoutes.splash,
-    builder: (_, __) => const SplashScreen(),
-  ),
+  GoRoute(path: AppRoutes.splash, builder: (_, _) => const SplashScreen()),
   GoRoute(path: AppRoutes.login, builder: (_, _) => const LoginScreen()),
   GoRoute(path: AppRoutes.register, builder: (_, _) => const RegisterScreen()),
   GoRoute(

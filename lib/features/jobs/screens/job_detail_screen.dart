@@ -12,6 +12,8 @@ import '../../../../core/utils/distance_utils.dart';
 import '../../../../shared/widgets/loading_overlay.dart';
 import '../../../../shared/widgets/primary_button.dart';
 import '../../../../shared/widgets/status_badge.dart';
+import '../../auth/providers/auth_providers.dart';
+import '../models/job_event_model.dart';
 import '../models/job_model.dart';
 import '../providers/job_providers.dart';
 import '../widgets/photo_upload_button.dart';
@@ -69,10 +71,7 @@ class JobDetailScreen extends ConsumerWidget {
 }
 
 class _JobDetailContent extends ConsumerStatefulWidget {
-  const _JobDetailContent({
-    required this.job,
-    required this.onStatusChanged,
-  });
+  const _JobDetailContent({required this.job, required this.onStatusChanged});
 
   final JobModel job;
   final VoidCallback onStatusChanged;
@@ -150,7 +149,31 @@ class _JobDetailContentState extends ConsumerState<_JobDetailContent> {
     if (_updating) return;
     setState(() => _updating = true);
     try {
-      await ref.read(jobRepositoryProvider).updateJobStatus(widget.job.id, status);
+      await ref
+          .read(jobRepositoryProvider)
+          .updateJobStatus(widget.job.id, status);
+      final userId = ref.read(currentAuthUserProvider)?.id;
+      if (userId != null) {
+        try {
+          final eventRepo = ref.read(jobEventRepositoryProvider);
+          if (status == JobStatus.inProgress) {
+            await eventRepo.insertEvent(
+              jobId: widget.job.id,
+              userId: userId,
+              eventType: JobEventType.jobStarted,
+            );
+          } else if (status == JobStatus.completed) {
+            await eventRepo.insertEvent(
+              jobId: widget.job.id,
+              userId: userId,
+              eventType: JobEventType.jobCompleted,
+            );
+          }
+          ref.invalidate(jobEventsProvider(widget.job.id));
+        } catch (_) {
+          // Event insert is non-critical; job status already updated
+        }
+      }
       widget.onStatusChanged();
       if (mounted) ref.invalidate(assignedJobsProvider);
     } finally {
@@ -201,7 +224,9 @@ class _JobDetailContentState extends ConsumerState<_JobDetailContent> {
               icon: Icons.notes_rounded,
               child: Text(
                 job.description!,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.6),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(height: 1.6),
               ),
             ),
             const SizedBox(height: 16),
@@ -220,7 +245,10 @@ class _JobDetailContentState extends ConsumerState<_JobDetailContent> {
                       child: IgnorePointer(
                         child: FlutterMap(
                           options: MapOptions(
-                            initialCenter: LatLng(job.latitude!, job.longitude!),
+                            initialCenter: LatLng(
+                              job.latitude!,
+                              job.longitude!,
+                            ),
                             initialZoom: 14,
                           ),
                           children: [
@@ -238,7 +266,9 @@ class _JobDetailContentState extends ConsumerState<_JobDetailContent> {
                                   child: Icon(
                                     Icons.place_rounded,
                                     size: 40,
-                                    color: Theme.of(context).colorScheme.primary,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
                                   ),
                                 ),
                               ],
@@ -281,6 +311,8 @@ class _JobDetailContentState extends ConsumerState<_JobDetailContent> {
           ),
           const SizedBox(height: 24),
           _JobPhotosSection(jobId: job.id),
+          const SizedBox(height: 24),
+          _JobEventsSection(jobId: job.id),
           const SizedBox(height: 32),
           Text('Actions', style: Theme.of(context).textTheme.titleLarge),
           if (_startJobMessage != null) ...[
@@ -288,8 +320,8 @@ class _JobDetailContentState extends ConsumerState<_JobDetailContent> {
             Text(
               _startJobMessage!,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.error,
-                  ),
+                color: Theme.of(context).colorScheme.error,
+              ),
             ),
           ],
           const SizedBox(height: 12),
@@ -301,7 +333,9 @@ class _JobDetailContentState extends ConsumerState<_JobDetailContent> {
                   icon: Icons.play_arrow_rounded,
                   isSecondary: true,
                   isLoading: _updating,
-                  onPressed: _canStartJob ? () => _updateStatus(JobStatus.inProgress) : null,
+                  onPressed: _canStartJob
+                      ? () => _updateStatus(JobStatus.inProgress)
+                      : null,
                 ),
               ),
               const SizedBox(width: 12),
@@ -430,7 +464,9 @@ class _JobLocationCheckSection extends StatelessWidget {
                           ),
                         )
                       : const Icon(Icons.my_location),
-                  label: Text(isCheckingLocation ? 'Checking…' : 'Check Location'),
+                  label: Text(
+                    isCheckingLocation ? 'Checking…' : 'Check Location',
+                  ),
                 ),
               ),
             if (locationErrorMessage != null) ...[
@@ -442,15 +478,18 @@ class _JobLocationCheckSection extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.warning_amber_rounded,
-                          size: 20, color: theme.colorScheme.error),
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 20,
+                        color: theme.colorScheme.error,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           locationErrorMessage!,
                           style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onErrorContainer,
-                              ),
+                            color: theme.colorScheme.onErrorContainer,
+                          ),
                         ),
                       ),
                     ],
@@ -458,10 +497,13 @@ class _JobLocationCheckSection extends StatelessWidget {
                 ),
               ),
             ],
-            if (lastCheckedDistanceMeters != null && locationErrorMessage == null) ...[
+            if (lastCheckedDistanceMeters != null &&
+                locationErrorMessage == null) ...[
               const SizedBox(height: 12),
               Card(
-                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.5,
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -479,7 +521,9 @@ class _JobLocationCheckSection extends StatelessWidget {
                                 ? Icons.check_circle_rounded
                                 : Icons.cancel_rounded,
                             size: 20,
-                            color: lastCheckedDistanceMeters! <= _checkInRadiusMeters
+                            color:
+                                lastCheckedDistanceMeters! <=
+                                    _checkInRadiusMeters
                                 ? theme.colorScheme.primary
                                 : theme.colorScheme.error,
                           ),
@@ -489,10 +533,12 @@ class _JobLocationCheckSection extends StatelessWidget {
                                 ? 'Within allowed range'
                                 : 'Too far (must be within 100m)',
                             style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: lastCheckedDistanceMeters! <= _checkInRadiusMeters
-                                      ? theme.colorScheme.primary
-                                      : theme.colorScheme.error,
-                                ),
+                              color:
+                                  lastCheckedDistanceMeters! <=
+                                      _checkInRadiusMeters
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.error,
+                            ),
                           ),
                         ],
                       ),
@@ -560,10 +606,10 @@ class _JobPhotosSection extends ConsumerWidget {
         final afterList = photos
             .where((p) => p.type.value == SupabaseConstants.photoTypeAfter)
             .toList();
-        final beforeUrl =
-            beforeList.isNotEmpty ? beforeList.first.imageUrl : null;
-        final afterUrl =
-            afterList.isNotEmpty ? afterList.first.imageUrl : null;
+        final beforeUrl = beforeList.isNotEmpty
+            ? beforeList.first.imageUrl
+            : null;
+        final afterUrl = afterList.isNotEmpty ? afterList.first.imageUrl : null;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -585,15 +631,13 @@ class _JobPhotosSection extends ConsumerWidget {
             PhotoUploadButton(
               label: 'Before Photo',
               imageUrl: beforeUrl,
-              onUpload: () =>
-                  context.push('/jobs/$jobId/upload-photo'),
+              onUpload: () => context.push('/jobs/$jobId/upload-photo'),
             ),
             const SizedBox(height: 12),
             PhotoUploadButton(
               label: 'After Photo',
               imageUrl: afterUrl,
-              onUpload: () =>
-                  context.push('/jobs/$jobId/upload-photo'),
+              onUpload: () => context.push('/jobs/$jobId/upload-photo'),
             ),
           ],
         );
@@ -601,21 +645,15 @@ class _JobPhotosSection extends ConsumerWidget {
       loading: () => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Job Photos',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+          Text('Job Photos', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
           const Center(child: CircularProgressIndicator()),
         ],
       ),
-      error: (_, __) => Column(
+      error: (_, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Job Photos',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+          Text('Job Photos', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
           PhotoUploadButton(
             label: 'Before Photo',
@@ -627,6 +665,137 @@ class _JobPhotosSection extends ConsumerWidget {
             onUpload: () => context.push('/jobs/$jobId/upload-photo'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _JobEventsSection extends ConsumerWidget {
+  const _JobEventsSection({required this.jobId});
+
+  final String jobId;
+
+  static IconData _iconForEvent(JobEventType type) {
+    switch (type) {
+      case JobEventType.jobCreated:
+        return Icons.add_circle_outline;
+      case JobEventType.workerAssigned:
+        return Icons.person_add_outlined;
+      case JobEventType.workerArrived:
+        return Icons.location_on_outlined;
+      case JobEventType.beforePhotoUploaded:
+        return Icons.photo_camera_outlined;
+      case JobEventType.jobStarted:
+        return Icons.play_arrow_rounded;
+      case JobEventType.afterPhotoUploaded:
+        return Icons.photo_library_outlined;
+      case JobEventType.jobCompleted:
+        return Icons.check_circle_outline;
+    }
+  }
+
+  static String _formatTimestamp(DateTime date) {
+    const months = <String>[
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final now = DateTime.now();
+    final today = now.year == date.year &&
+        now.month == date.month &&
+        now.day == date.day;
+    if (today) {
+      return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    }
+    return '${months[date.month - 1]} ${date.day}, ${date.year}';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final eventsAsync = ref.watch(jobEventsProvider(jobId));
+
+    return eventsAsync.when(
+      data: (events) {
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.history_rounded,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Activity Timeline',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (events.isEmpty)
+                  Text(
+                    'No activity yet.',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  )
+                else
+                  ...events.map(
+                    (e) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        _iconForEvent(e.eventType),
+                        color: Theme.of(context).colorScheme.primary,
+                        size: 24,
+                      ),
+                      title: Text(e.eventType.displayName),
+                      subtitle: Text(_formatTimestamp(e.createdAt)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+      loading: () => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Activity Timeline',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              const Center(child: CircularProgressIndicator()),
+            ],
+          ),
+        ),
+      ),
+      error: (_, __) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Activity Timeline',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Could not load activity.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
